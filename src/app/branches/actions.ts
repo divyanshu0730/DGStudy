@@ -3,7 +3,9 @@
 import { revalidatePath } from "next/cache";
 import { requireUser } from "@/lib/supabase/guards";
 
-export async function toggleBookmark(chapterId: string, currentlyBookmarked: boolean, path: string) {
+// Chapter page ab static (cached) hai aur user ki bookmark/completed jankari
+// browser se aati hai, isliye chapter page ko revalidate nahi karte (_path ab use nahi hota).
+export async function toggleBookmark(chapterId: string, currentlyBookmarked: boolean, _path: string) {
   const { supabase, user } = await requireUser();
 
   if (currentlyBookmarked) {
@@ -11,11 +13,10 @@ export async function toggleBookmark(chapterId: string, currentlyBookmarked: boo
   } else {
     await supabase.from("bookmarks").insert({ user_id: user.id, chapter_id: chapterId });
   }
-  revalidatePath(path);
   revalidatePath("/dashboard/bookmarks");
 }
 
-export async function toggleCompleted(chapterId: string, currentlyCompleted: boolean, path: string) {
+export async function toggleCompleted(chapterId: string, currentlyCompleted: boolean, _path: string) {
   const { supabase, user } = await requireUser();
 
   if (currentlyCompleted) {
@@ -28,6 +29,5 @@ export async function toggleCompleted(chapterId: string, currentlyCompleted: boo
         { onConflict: "user_id,chapter_id" }
       );
   }
-  revalidatePath(path);
   revalidatePath("/dashboard");
 }

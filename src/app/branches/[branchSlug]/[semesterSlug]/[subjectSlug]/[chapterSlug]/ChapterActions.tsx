@@ -2,28 +2,72 @@
 
 import { useEffect, useState, useTransition } from "react";
 import Link from "next/link";
+import { createBrowserClient } from "@supabase/ssr";
 import { toggleBookmark, toggleCompleted } from "@/app/branches/actions";
 
 export default function ChapterActions({
   chapterId,
   path,
-  isLoggedIn,
-  initialBookmarked,
-  initialCompleted,
   hasNote
 }: {
   chapterId: string;
   path: string;
-  isLoggedIn: boolean;
-  initialBookmarked: boolean;
-  initialCompleted: boolean;
   hasNote: boolean;
 }) {
-  const [bookmarked, setBookmarked] = useState(initialBookmarked);
-  const [completed, setCompleted] = useState(initialCompleted);
+  // null = browser abhi check kar raha hai ki user logged in hai ya nahi
+  const [isLoggedIn, setIsLoggedIn] = useState<boolean | null>(null);
+  const [bookmarked, setBookmarked] = useState(false);
+  const [completed, setCompleted] = useState(false);
   const [showViewer, setShowViewer] = useState(false);
   const [downloading, setDownloading] = useState(false);
   const [, startTransition] = useTransition();
+
+  useEffect(() => {
+    if (!hasNote) return;
+
+    const supabase = createBrowserClient(
+      process.env.NEXT_PUBLIC_SUPABASE_URL!,
+      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
+    );
+    let active = true;
+
+    async function load() {
+      const { data } = await supabase.auth.getSession();
+      const user = data.session?.user;
+      if (!active) return;
+
+      if (!user) {
+        setIsLoggedIn(false);
+        return;
+      }
+
+      // RLS pehle jaisi hi lagti hai: user sirf apni rows dekh sakta hai
+      const [{ data: b }, { data: p }] = await Promise.all([
+        supabase
+          .from("bookmarks")
+          .select("id")
+          .eq("user_id", user.id)
+          .eq("chapter_id", chapterId)
+          .maybeSingle(),
+        supabase
+          .from("progress")
+          .select("id")
+          .eq("user_id", user.id)
+          .eq("chapter_id", chapterId)
+          .maybeSingle()
+      ]);
+      if (!active) return;
+
+      setBookmarked(!!b);
+      setCompleted(!!p);
+      setIsLoggedIn(true);
+    }
+
+    load();
+    return () => {
+      active = false;
+    };
+  }, [chapterId, hasNote]);
 
   async function handleDownload() {
     setDownloading(true);
@@ -56,7 +100,12 @@ export default function ChapterActions({
           {downloading ? "…" : "⬇ Download"}
         </button>
 
-        {isLoggedIn ? (
+        {isLoggedIn === null ? (
+          <>
+            <div aria-hidden="true" className="btn-secondary invisible">🔖 Bookmark</div>
+            <div aria-hidden="true" className="btn-secondary invisible">Mark Completed</div>
+          </>
+        ) : isLoggedIn ? (
           <>
             <button
               className="btn-secondary"

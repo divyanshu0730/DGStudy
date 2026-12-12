@@ -1,14 +1,17 @@
 
+import { cache } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
-import { createClient } from "@/lib/supabase/server";
+import { publicSupabase } from "@/lib/supabase/public";
 import Breadcrumbs from "@/components/Breadcrumbs";
 import SiteHeader from "@/components/SiteHeader";
 import SiteFooter from "@/components/SiteFooter";
 
+export const revalidate = 3600;
+
 const siteUrl = "https://dgstudy.in";
-const logoUrl = "/dgstudy-logo.jpeg";
+const logoUrl = "/icon.png";
 
 type BranchPageProps = {
   params: {
@@ -16,27 +19,59 @@ type BranchPageProps = {
   };
 };
 
+type SemesterRow = {
+  id: string;
+  semester_number: number;
+  name: string;
+  slug: string;
+  subjects: { id: string }[] | null;
+};
+
+type BranchRow = {
+  id: string;
+  name: string;
+  slug: string;
+  description: string | null;
+  semesters: SemesterRow[] | null;
+};
+
+const loadBranch = cache(async (branchSlug: string) => {
+  const { data, error } = await publicSupabase
+    .from("branches")
+    .select(
+      "id, name, slug, description, semesters ( id, semester_number, name, slug, subjects ( id ) )"
+    )
+    .eq("slug", branchSlug)
+    .maybeSingle();
+
+  if (error) {
+    console.error("Branch query failed:", error.message);
+  }
+
+  if (!data) return null;
+
+  const branch = data as unknown as BranchRow;
+
+  const semesters = [...(branch.semesters ?? [])].sort(
+    (a, b) => a.semester_number - b.semester_number
+  );
+
+  return { branch, semesters };
+});
+
 export async function generateMetadata({
   params,
 }: BranchPageProps): Promise<Metadata> {
-  const supabase = createClient();
+  const result = await loadBranch(params.branchSlug);
 
-  const { data: branch } = await supabase
-    .from("branches")
-    .select("name, description, slug")
-    .eq("slug", params.branchSlug)
-    .single();
-
-  if (!branch) {
+  if (!result) {
     return {
       title: "Branch Not Found",
-      robots: {
-        index: false,
-        follow: true,
-      },
+      robots: { index: false, follow: true },
     };
   }
 
+  const { branch } = result;
   const title = `${branch.name} Diploma Notes`;
   const description =
     branch.description ||
@@ -46,9 +81,7 @@ export async function generateMetadata({
   return {
     title,
     description,
-    alternates: {
-      canonical: canonicalUrl,
-    },
+    alternates: { canonical: canonicalUrl },
     openGraph: {
       title: `${title} | DGStudy`,
       description,
@@ -56,49 +89,28 @@ export async function generateMetadata({
       siteName: "DGStudy",
       type: "website",
       locale: "en_IN",
-      images: [
-        {
-          url: logoUrl,
-          alt: "DGStudy Logo",
-        },
-      ],
+      images: [{ url: logoUrl, alt: "DGStudy Logo" }],
     },
     twitter: {
       card: "summary_large_image",
       title: `${title} | DGStudy`,
       description,
-      images: [
-        {
-          url: logoUrl,
-          alt: "DGStudy Logo",
-        },
-      ],
+      images: [{ url: logoUrl, alt: "DGStudy Logo" }],
     },
   };
 }
 
-export default async function BranchPage({
-  params,
-}: BranchPageProps) {
-  const supabase = createClient();
+export default async function BranchPage({ params }: BranchPageProps) {
+  const result = await loadBranch(params.branchSlug);
 
-  const { data: branch } = await supabase
-    .from("branches")
-    .select("id, name, slug, description")
-    .eq("slug", params.branchSlug)
-    .single();
+  if (!result) notFound();
 
-  if (!branch) notFound();
-
-  const { data: semesters } = await supabase
-    .from("semesters")
-    .select("id, semester_number, name, slug")
-    .eq("branch_id", branch.id)
-    .order("semester_number");
+  const { branch, semesters } = result;
 
   return (
     <>
       <SiteHeader />
+
       <main className="mx-auto max-w-5xl px-4 py-6">
         <Breadcrumbs
           items={[
@@ -119,20 +131,38 @@ export default async function BranchPage({
         )}
 
         <div className="mt-5 grid grid-cols-3 gap-3 sm:grid-cols-6">
-          {(semesters || []).map((s) => (
-            <Link
-              key={s.id}
-              href={`/branches/${branch.slug}/${s.slug}`}
-              className="card flex flex-col items-center justify-center p-4"
-            >
-              <div className="text-xs text-slate-500">Semester</div>
-              <div className="text-xl font-bold text-brand-700">
-                {s.semester_number}
-              </div>
-            </Link>
-          ))}
+          {semesters.map((s) => {
+            const subjectCount = s.subjects?.length ?? 0;
+
+            return (
+              <Link
+                key={s.id}
+                href={`/branches/${branch.slug}/${s.slug}`}
+                className="card flex flex-col items-center justify-center p-4"
+              >
+                <div className="text-xs text-slate-500">Semester</div>
+
+                <div className="text-xl font-bold text-brand-700">
+                  {s.semester_number}
+                </div>
+
+                <div
+                  className={`mt-1 text-center text-xs ${
+                    subjectCount > 0
+                      ? "text-slate-500"
+                      : "font-medium text-amber-600"
+                  }`}
+                >
+                  {subjectCount > 0
+                    ? `${subjectCount} Subjects`
+                    : "Coming Soon"}
+                </div>
+              </Link>
+            );
+          })}
         </div>
       </main>
+
       <SiteFooter />
     </>
   );

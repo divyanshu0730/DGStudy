@@ -1,11 +1,13 @@
+
 import type { Metadata } from "next";
 import "./globals.css";
+import NavigationProgress from "./NavigationProgress";
 
 const siteUrl = "https://dgstudy.in";
 const siteTitle = "DGStudy — JUT Diploma & Polytechnic Notes PDF";
 const siteDescription =
   "Find JUT Diploma and Polytechnic notes PDFs organized branch-wise, semester-wise and chapter-wise. Explore syllabus-based study materials for Jharkhand University of Technology students.";
-const logoUrl = "/dgstudy-logo.jpeg";
+const logoUrl = "/icon.png";
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),
@@ -18,10 +20,6 @@ export const metadata: Metadata = {
   description: siteDescription,
 
   applicationName: "DGStudy",
-
-  icons: {
-    icon: logoUrl,
-  },
 
   openGraph: {
     title: siteTitle,
@@ -66,6 +64,7 @@ export default function RootLayout({
   return (
     <html lang="en">
       <body className="min-h-screen bg-slate-50 text-slate-900 antialiased">
+        <NavigationProgress />
         {children}
       </body>
     </html>

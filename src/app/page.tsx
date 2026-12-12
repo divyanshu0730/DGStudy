@@ -1,17 +1,29 @@
+
 import Link from "next/link";
 import type { Metadata } from "next";
-import { createClient } from "@/lib/supabase/server";
+import { publicSupabase } from "@/lib/supabase/public";
 import SiteHeader from "@/components/SiteHeader";
 import SiteFooter from "@/components/SiteFooter";
+
+export const revalidate = 3600;
 
 export const metadata: Metadata = {
   alternates: { canonical: "https://dgstudy.in/" },
 };
 
-export default async function HomePage() {
-  const supabase = createClient();
+const branchIcons: Record<string, string> = {
+  "civil-engineering": "🏗️",
+  "computer-science-engineering": "💻",
+  "electronics-communication-engineering": "🔌",
+  "electrical-engineering": "⚡",
+  "mechanical-engineering": "⚙️",
+  "mining-engineering": "⛏️",
+  "automobile-engineering": "🚗",
+  "metallurgical-engineering": "🔩",
+};
 
-  const { data: branches } = await supabase
+export default async function HomePage() {
+  const { data: branches } = await publicSupabase
     .from("branches")
     .select("id, name, slug, description")
     .order("order_index");
@@ -23,7 +35,6 @@ export default async function HomePage() {
       <SiteHeader />
 
       <main>
-        {/* Hero Section */}
         <section className="mx-auto max-w-5xl px-4 pb-8 pt-10 text-center sm:pt-16">
           <h1 className="text-3xl font-extrabold leading-tight text-slate-900 sm:text-5xl">
             JUT Polytechnic Notes PDF
@@ -48,7 +59,6 @@ export default async function HomePage() {
           </div>
         </section>
 
-        {/* Choose Your Branch */}
         <section className="mx-auto max-w-5xl px-4 py-8">
           <h2 className="text-xl font-bold text-slate-900">
             JUT Diploma & Polytechnic Branches
@@ -67,7 +77,9 @@ export default async function HomePage() {
                 href={`/branches/${b.slug}`}
                 className="card p-4"
               >
-                <div className="text-2xl">🎓</div>
+                <div className="text-2xl">
+                  {branchIcons[b.slug] || "🎓"}
+                </div>
 
                 <div className="mt-2 text-sm font-semibold text-slate-900">
                   {b.name}
@@ -88,7 +100,6 @@ export default async function HomePage() {
           )}
         </section>
 
-        {/* How DGStudy Works */}
         <section className="bg-white py-8">
           <div className="mx-auto max-w-3xl px-4 text-center">
             <h2 className="text-xl font-bold text-slate-900">
@@ -112,7 +123,6 @@ export default async function HomePage() {
                   className="flex w-full max-w-xs flex-col items-center"
                 >
                   <div className="card w-full py-2.5">{step}</div>
-
                   {i < arr.length - 1 && (
                     <div className="my-1 text-slate-300">↓</div>
                   )}
@@ -122,7 +132,6 @@ export default async function HomePage() {
           </div>
         </section>
 
-        {/* Why DGStudy */}
         <section className="mx-auto max-w-5xl px-4 py-8">
           <h2 className="text-xl font-bold text-slate-900">
             Why Choose DGStudy for JUT Polytechnic Notes?
@@ -139,7 +148,6 @@ export default async function HomePage() {
             ].map(([icon, text]) => (
               <div key={text} className="card p-4">
                 <div className="text-xl">{icon}</div>
-
                 <div className="mt-2 text-sm font-medium text-slate-800">
                   {text}
                 </div>
@@ -148,7 +156,6 @@ export default async function HomePage() {
           </div>
         </section>
 
-        {/* Account Information */}
         <section className="bg-brand-50 py-10">
           <div className="mx-auto max-w-2xl px-4 text-center">
             <h2 className="text-xl font-bold text-slate-900">

@@ -33,6 +33,7 @@ function LoginForm() {
       <h1 className="text-2xl font-bold text-slate-900">
         Welcome back
       </h1>
+
       <p className="mt-1 text-sm text-slate-600">
         Log in to continue studying.
       </p>
@@ -75,15 +76,20 @@ function LoginForm() {
         <SubmitButton />
       </form>
 
+      <div className="mt-4">
+        <Link
+          href="/"
+          className="btn-secondary block w-full text-center"
+        >
+          Skip Login
+        </Link>
+      </div>
+
       <p className="mt-6 text-center text-sm text-slate-600">
         New here?{" "}
         <Link href="/signup" className="font-semibold text-brand-700">
           Create an account
         </Link>
-      </p>
-
-      <p className="mt-2 text-center text-xs text-slate-400">
-        <Link href="/admin/login">Admin login</Link>
       </p>
     </main>
   );

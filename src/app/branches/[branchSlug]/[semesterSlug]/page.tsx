@@ -1,40 +1,16 @@
-
+import { cache } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
-import { createClient } from "@/lib/supabase/server";
+import { publicSupabase } from "@/lib/supabase/public";
 import Breadcrumbs from "@/components/Breadcrumbs";
 import SiteHeader from "@/components/SiteHeader";
 import SiteFooter from "@/components/SiteFooter";
 
+export const revalidate = 3600; // page 1 ghante tak cache rahega
+
 const siteUrl = "https://dgstudy.in";
-const logoUrl = "/dgstudy-logo.jpeg";
-
-async function loadBranchAndSemester(
-  branchSlug: string,
-  semesterSlug: string
-) {
-  const supabase = createClient();
-
-  const { data: branch } = await supabase
-    .from("branches")
-    .select("id, name, slug")
-    .eq("slug", branchSlug)
-    .single();
-
-  if (!branch) {
-    return { supabase, branch: null, semester: null };
-  }
-
-  const { data: semester } = await supabase
-    .from("semesters")
-    .select("id, semester_number, name, slug")
-    .eq("branch_id", branch.id)
-    .eq("slug", semesterSlug)
-    .single();
-
-  return { supabase, branch, semester };
-}
+const logoUrl = "/icon.png";
 
 type SemesterPageProps = {
   params: {
@@ -43,24 +19,68 @@ type SemesterPageProps = {
   };
 };
 
+type SubjectRow = {
+  id: string;
+  name: string;
+  slug: string;
+  subject_code: string | null;
+  order_index: number | null;
+  chapters: { id: string }[] | null;
+};
+
+type SemesterRow = {
+  id: string;
+  semester_number: number;
+  name: string;
+  slug: string;
+  branches: { id: string; name: string; slug: string };
+  subjects: SubjectRow[] | null;
+};
+
+// Branch + semester + subjects ek hi query me
+const loadSemester = cache(
+  async (branchSlug: string, semesterSlug: string) => {
+    const { data, error } = await publicSupabase
+      .from("semesters")
+      .select(
+        `id, semester_number, name, slug,
+         branches!inner ( id, name, slug ),
+         subjects ( id, name, slug, subject_code, order_index, chapters ( id ) )`
+      )
+      .eq("slug", semesterSlug)
+      .eq("branches.slug", branchSlug)
+      .maybeSingle();
+
+    if (error) {
+      console.error("Semester query failed:", error.message);
+    }
+    if (!data) return null;
+
+    const semester = data as unknown as SemesterRow;
+    const branch = semester.branches;
+    const subjects = [...(semester.subjects ?? [])].sort(
+      (a, b) =>
+        (a.order_index ?? Number.MAX_SAFE_INTEGER) -
+        (b.order_index ?? Number.MAX_SAFE_INTEGER)
+    );
+
+    return { branch, semester, subjects };
+  }
+);
+
 export async function generateMetadata({
   params,
 }: SemesterPageProps): Promise<Metadata> {
-  const { branch, semester } = await loadBranchAndSemester(
-    params.branchSlug,
-    params.semesterSlug
-  );
+  const result = await loadSemester(params.branchSlug, params.semesterSlug);
 
-  if (!branch || !semester) {
+  if (!result) {
     return {
       title: "Semester Not Found",
-      robots: {
-        index: false,
-        follow: true,
-      },
+      robots: { index: false, follow: true },
     };
   }
 
+  const { branch, semester } = result;
   const title = `${semester.name} — ${branch.name} Diploma Notes`;
   const description = `Explore subjects and study notes for ${semester.name} of ${branch.name} on DGStudy. Find Diploma and Polytechnic study materials organized for exam preparation.`;
   const canonicalUrl = `${siteUrl}/branches/${branch.slug}/${semester.slug}`;
@@ -68,9 +88,7 @@ export async function generateMetadata({
   return {
     title,
     description,
-    alternates: {
-      canonical: canonicalUrl,
-    },
+    alternates: { canonical: canonicalUrl },
     openGraph: {
       title: `${title} | DGStudy`,
       description,
@@ -78,53 +96,23 @@ export async function generateMetadata({
       siteName: "DGStudy",
       type: "website",
       locale: "en_IN",
-      images: [
-        {
-          url: logoUrl,
-          alt: "DGStudy Logo",
-        },
-      ],
+      images: [{ url: logoUrl, alt: "DGStudy Logo" }],
     },
     twitter: {
       card: "summary_large_image",
       title: `${title} | DGStudy`,
       description,
-      images: [
-        {
-          url: logoUrl,
-          alt: "DGStudy Logo",
-        },
-      ],
+      images: [{ url: logoUrl, alt: "DGStudy Logo" }],
     },
   };
 }
 
-export default async function SemesterPage({
-  params,
-}: SemesterPageProps) {
-  const {
-    supabase,
-    branch,
-    semester,
-  } = await loadBranchAndSemester(
-    params.branchSlug,
-    params.semesterSlug
-  );
+export default async function SemesterPage({ params }: SemesterPageProps) {
+  const result = await loadSemester(params.branchSlug, params.semesterSlug);
 
-  if (!branch || !semester) notFound();
+  if (!result) notFound();
 
-  const { data: subjects, error: subjectsError } = await supabase
-    .from("subjects")
-    .select("id, name, slug, subject_code, chapters(id)")
-    .eq("semester_id", semester.id)
-    .order("order_index");
-
-  if (subjectsError) {
-    console.error(
-      "Public subjects query failed:",
-      subjectsError.message
-    );
-  }
+  const { branch, semester, subjects } = result;
 
   return (
     <>
@@ -135,10 +123,7 @@ export default async function SemesterPage({
           items={[
             { label: "Home", href: "/" },
             { label: "Branches", href: "/branches" },
-            {
-              label: branch.name,
-              href: `/branches/${branch.slug}`,
-            },
+            { label: branch.name, href: `/branches/${branch.slug}` },
             { label: semester.name },
           ]}
         />
@@ -147,26 +132,20 @@ export default async function SemesterPage({
           {semester.name}
         </h1>
 
-        <p className="text-sm text-slate-600">
-          {branch.name}
-        </p>
+        <p className="text-sm text-slate-600">{branch.name}</p>
 
         <div className="mt-5 space-y-2">
-          {(subjects || []).map((sub: any) => (
+          {subjects.map((sub) => (
             <Link
               key={sub.id}
               href={`/branches/${branch.slug}/${semester.slug}/${sub.slug}`}
               className="card flex items-center justify-between p-4"
             >
               <div>
-                <div className="font-medium text-slate-900">
-                  {sub.name}
-                </div>
+                <div className="font-medium text-slate-900">{sub.name}</div>
 
                 <div className="text-xs text-slate-500">
-                  {sub.subject_code
-                    ? `${sub.subject_code} · `
-                    : ""}
+                  {sub.subject_code ? `${sub.subject_code} · ` : ""}
                   {sub.chapters?.length || 0} chapter
                   {sub.chapters?.length === 1 ? "" : "s"}
                 </div>
@@ -176,7 +155,7 @@ export default async function SemesterPage({
             </Link>
           ))}
 
-          {(!subjects || subjects.length === 0) && (
+          {subjects.length === 0 && (
             <p className="card p-4 text-sm text-slate-500">
               No subjects added for this semester yet.
             </p>
